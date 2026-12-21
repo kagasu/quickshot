@@ -252,7 +252,7 @@ unsafe extern "system" fn overlay_wndproc(
     }
 }
 
-pub fn run_selection(mode: Mode) -> Option<(Mode, Rect)> {
+pub fn run_selection(mode: Mode) -> Option<(Mode, CapturedImage, Rect, Rect)> {
     unsafe {
         let image = capture::capture_full().ok()?;
         let rect = capture::virtual_screen_rect();
@@ -385,17 +385,22 @@ pub fn run_selection(mode: Mode) -> Option<(Mode, Rect)> {
         DestroyWindow(hwnd);
         let state_box = Box::from_raw(STATE);
         STATE = std::ptr::null_mut();
-        if !state_box.src_bmp.is_null() {
-            DeleteObject(state_box.src_bmp);
+        let OverlayState {
+            image,
+            src_bmp,
+            src_dc,
+            ..
+        } = *state_box;
+        if !src_bmp.is_null() {
+            DeleteObject(src_bmp);
         }
-        if !state_box.src_dc.is_null() {
-            DeleteDC(state_box.src_dc);
+        if !src_dc.is_null() {
+            DeleteDC(src_dc);
         }
-        drop(state_box);
         crate::memory::trim_working_set();
         if owns_cursor {
             DestroyCursor(cross_cursor);
         }
-        result.map(|rect| (mode, rect))
+        result.map(|sel| (mode, image, sel, rect))
     }
 }

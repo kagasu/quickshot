@@ -59,12 +59,12 @@ unsafe extern "system" fn hidden_wndproc(
                 app.capture_active.store(true, Ordering::Relaxed);
                 let h = hwnd as usize;
                 std::thread::spawn(move || {
-                    let result = overlay::run_selection(hook::Mode::Capture);
-                    if let Some((_, rect)) = result {
+                    if let Some((_, image, rect, origin)) =
+                        overlay::run_selection(hook::Mode::Capture)
+                    {
                         if rect.width() > 0 && rect.height() > 0 {
-                            if let Ok(image) = capture::capture_rect(rect) {
+                            if let Ok(image) = capture::crop(&image, origin, rect) {
                                 let _ = clipboard::set_image(&image);
-                                drop(image);
                                 memory::trim_working_set();
                             }
                         }
@@ -84,11 +84,11 @@ unsafe extern "system" fn hidden_wndproc(
                 app.capture_active.store(true, Ordering::Relaxed);
                 let h = hwnd as usize;
                 std::thread::spawn(move || {
-                    let result = overlay::run_selection(hook::Mode::Ocr);
-                    if let Some((_, rect)) = result {
+                    if let Some((_, image, rect, origin)) = overlay::run_selection(hook::Mode::Ocr)
+                    {
                         if rect.width() > 0 && rect.height() > 0 {
-                            if let Ok(image) = capture::capture_rect(rect) {
-                                match ocr::run(&image) {
+                            match capture::crop(&image, origin, rect) {
+                                Ok(image) => match ocr::run(&image) {
                                     Ok(text) => {
                                         if !text.is_empty() {
                                             let _ = clipboard::set_text(&text);
@@ -97,9 +97,10 @@ unsafe extern "system" fn hidden_wndproc(
                                     Err(_) => {
                                         unsafe { PostMessageW(h as HWND, WM_APP_OCR_FAIL, 0, 0) };
                                     }
+                                },
+                                Err(_) => {
+                                    unsafe { PostMessageW(h as HWND, WM_APP_OCR_FAIL, 0, 0) };
                                 }
-                            } else {
-                                unsafe { PostMessageW(h as HWND, WM_APP_OCR_FAIL, 0, 0) };
                             }
                         }
                     }

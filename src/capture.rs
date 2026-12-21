@@ -136,20 +136,29 @@ pub fn capture_full() -> Result<CapturedImage, String> {
     capture_area(virtual_screen_rect())
 }
 
-pub fn capture_rect(rect: Rect) -> Result<CapturedImage, String> {
-    let origin = virtual_screen_rect();
-    let left = rect.left.max(origin.left);
-    let top = rect.top.max(origin.top);
-    let right = rect.right.min(origin.right);
-    let bottom = rect.bottom.min(origin.bottom);
-    if right <= left || bottom <= top {
+/// Cut `rect` (virtual-screen coordinates) out of the already-frozen
+/// full-screen `image` whose top-left corner is at `origin`.
+/// Used instead of re-capturing live, so the result always matches the
+/// frame the user selected from — even if the screen changed meanwhile.
+pub fn crop(image: &CapturedImage, origin: Rect, rect: Rect) -> Result<CapturedImage, String> {
+    let x0 = rect.left - origin.left;
+    let y0 = rect.top - origin.top;
+    let x1 = rect.right - origin.left;
+    let y1 = rect.bottom - origin.top;
+    if x0 < 0 || y0 < 0 || x1 > image.width || y1 > image.height || x1 <= x0 || y1 <= y0 {
         return Err("selection out of bounds".into());
     }
-    capture_area(Rect {
-        left,
-        top,
-        right,
-        bottom,
+    let width = (x1 - x0) as usize;
+    let height = (y1 - y0) as usize;
+    let mut pixels = Vec::with_capacity(width * height * 4);
+    for row in y0..y1 {
+        let start = (row as usize * image.width as usize + x0 as usize) * 4;
+        pixels.extend_from_slice(&image.pixels[start..start + width * 4]);
+    }
+    Ok(CapturedImage {
+        width: width as i32,
+        height: height as i32,
+        pixels,
     })
 }
 
